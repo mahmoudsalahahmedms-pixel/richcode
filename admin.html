@@ -92,6 +92,33 @@ dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
 .acts select{margin-inline-start:auto;background:var(--bg);border:1px solid var(--line2);border-radius:12px;padding:9px 10px;min-height:44px}
 .empty{text-align:center;color:var(--mute);padding:60px 10px;border:1px dashed var(--line2);border-radius:18px}
 .foot{text-align:center;color:var(--dim);font-size:13px;margin-top:28px}
+
+/* tabs + editor */
+.tabs{display:flex;gap:6px;margin:18px 0 0;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;color:var(--mute);font-weight:700;cursor:pointer;min-height:44px}
+.tabs button.on{color:var(--acc);border-color:var(--acc)}
+.edtop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:18px 0 10px}
+.edtop p{margin:0;color:var(--mute);font-size:14px}
+.sec{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:16px;margin-bottom:10px;padding:0}
+.sec>summary{padding:14px 16px;font-weight:700;color:var(--ink);font-size:16px}
+.secb{padding:0 16px 16px;display:grid;gap:12px}
+.fld{display:grid;gap:5px}
+.fl{font-size:14px;color:var(--mute)}
+.fld small{color:var(--dim);font-size:12.5px}
+.fld input[type=text],.fld textarea,.fld select{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font:inherit;color:var(--ink);resize:vertical}
+.fld input:focus,.fld textarea:focus,.fld select:focus{outline:none;border-color:var(--acc)}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px}
+@media (max-width:600px){.pair{grid-template-columns:minmax(0,1fr)}}
+.qcard{border:1px solid var(--line2);border-radius:14px;padding:14px;display:grid;gap:10px;background:var(--bg2);margin-bottom:10px}
+.tchips{display:flex;flex-wrap:wrap;gap:6px}
+.tchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;font-size:13.5px;cursor:pointer}
+.tchip input{accent-color:var(--acc)}
+.qbar{display:flex;gap:6px;flex-wrap:wrap}
+.mini{background:transparent;border:1px solid var(--line2);color:var(--mute);border-radius:10px;padding:6px 12px;cursor:pointer;min-height:36px;font:inherit;font-size:14px}
+.mini.del{color:var(--red);border-color:rgba(255,138,122,.35)}
+.savebar{position:sticky;bottom:0;background:rgba(21,23,28,.94);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:12px 0;margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.savebar .state{color:var(--amber);font-size:14px}
+.savebar a{color:var(--acc);font-size:15px}
 </style>
 </head>
 <body>
@@ -113,6 +140,8 @@ dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
 
   <!-- الطلبات -->
   <section id="appView" class="hide">
+    <div class="tabs" role="tablist"><button type="button" data-tab="leads" class="on">الطلبات</button><button type="button" data-tab="edit">تعديل الاستمارة</button></div>
+    <div id="leadsTab">
     <div class="head">
       <div>
         <h1 id="title">طلبات العملاء</h1>
@@ -126,11 +155,26 @@ dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
     </div>
     <div class="list" id="list"></div>
     <div class="msg err" id="appMsg" role="alert"></div>
+    </div>
+    <div id="editTab" class="hide">
+      <div class="edtop">
+        <div><h1 style="margin:0;font-size:clamp(24px,3.6vw,30px)">تعديل الاستمارة</h1><p id="edInfo"></p></div>
+        <a class="btn ghost" href="./" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">معاينة الاستمارة</a>
+      </div>
+      <div id="edSections"></div>
+      <div class="savebar">
+        <button class="btn main" id="edSave" type="button">حفظ ونشر</button>
+        <button class="btn ghost" id="edReset" type="button">رجوع للنسخة الأصلية</button>
+        <span class="state" id="edState"></span>
+      </div>
+      <div class="msg" id="edMsg" role="status"></div>
+    </div>
   </section>
 
   <p class="foot"><span class="mono">&lt;/&gt;</span> Rich Code · لوحة الطلبات</p>
 </main>
 
+<script src="form-config.js"></script>
 <script>
 {
 const SUPABASE_URL="https://cimnofrfyuhkgeoklksv.supabase.co";
@@ -199,7 +243,7 @@ $("send").addEventListener("click",async()=>{
 $("email").addEventListener("keydown",e=>{if(e.key==="Enter")$("send").click()});
 $("out").addEventListener("click",async()=>{
   try{const t=await token();if(t)await fetch(`${SUPABASE_URL}/auth/v1/logout`,{method:"POST",headers:{apikey:KEY,Authorization:`Bearer ${t}`}})}catch(e){}
-  save(null);show();
+  save(null);cfg=null;show();
 });
 
 /* ===== الطلبات ===== */
@@ -230,7 +274,7 @@ function render(){
   const list=rows.filter(r=>(filter==="all"||r.status===filter)&&(!q||[r.name,r.phone,r.company,r.idea,r.email].join(" ").toLowerCase().includes(q)));
   if(!list.length){$("list").innerHTML=`<div class="empty">${rows.length?"مفيش طلبات بالفلتر ده.":"لسه مفيش طلبات. أول ما عميل يبعت من الاستمارة هيظهر هنا."}</div>`;return}
   $("list").innerHTML=list.map(r=>{
-    const ans=(Array.isArray(r.answers)?r.answers:[]).filter(a=>a&&a.q&&!["نوع المشروع","الموقع أو التطبيق هيعمل إيه؟","الاسم","رقم الموبايل (واتساب)"].includes(a.q));
+    const ans=(Array.isArray(r.answers)?r.answers:[]).filter(a=>a&&a.q&&(a.k?!["ptype","idea","name","phone","email"].includes(a.k):!["نوع المشروع","الموقع أو التطبيق هيعمل إيه؟","الاسم","رقم الموبايل (واتساب)"].includes(a.q)));
     const wa=waNum(r.phone);
     return `<article class="card${r.status==="new"?" new":""}">
       <div class="row"><div><h3>${esc(r.name)}</h3>${r.company?`<div class="co">${esc(r.company)}</div>`:""}</div><span class="when">${esc(ago(r.created_at))}</span></div>
@@ -254,6 +298,162 @@ $("list").addEventListener("change",async e=>{
   try{await api(`${TABLE}?id=eq.${encodeURIComponent(id)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:val})})}
   catch(err){row.status=old;render();$("appMsg").textContent="مقدرناش نحفظ الحالة. جرّب تاني."}
 });
+
+/* ===== تعديل الاستمارة ===== */
+const CFG_TABLE="rich_code_form_config";
+const TTYPES=[["radio","اختيار واحد"],["check","أكتر من اختيار"],["text","كتابة قصيرة"],["textarea","كتابة طويلة"]];
+const SECTIONS=[
+  {t:"أول الصفحة",open:1,items:[["hero.badge","الشارة الصغيرة فوق"],["hero.kicker","السطر الصغير فوق العنوان"],["hero.title","العنوان الكبير"],["hero.intro","الفقرة تحت العنوان",1],["hero.trust1","الميزة الأولى"],["hero.trust2","الميزة التانية"],["hero.trust3","الميزة التالتة"]]},
+  {t:"الخطوة 1: نوع المشروع",step:"type",types:1,items:[]},
+  {t:"الخطوة 2: الفكرة",step:"idea",items:[["fields.idea.label","سؤال الفكرة"],["fields.idea.ph","المثال اللي جوه خانة الفكرة",1],["fields.status.label","سؤال الوضع الحالي"],{list:"status",l:"اختيارات الوضع الحالي"},["fields.industry.label","سؤال المجال"],["fields.industry.ph","المثال جوه خانة المجال"],["fields.refs.label","سؤال الموقع اللي عاجبه"],["fields.refs.ph","المثال جوه خانته"],["fields.existing.label","سؤال الموقع الحالي"],["fields.existing.ph","المثال جوه خانته"]]},
+  {t:"الخطوة 3: التفاصيل (أسئلة حسب نوع المشروع)",step:"details",details:1,items:[]},
+  {t:"الخطوة 4: الميزانية والموعد",step:"time",items:[["fields.budget.label","سؤال الميزانية"],["fields.budget.hint","التوضيح تحت سؤال الميزانية"],{list:"budgets",l:"اختيارات الميزانية"},["fields.start.label","سؤال موعد البدء"],{list:"starts",l:"اختيارات موعد البدء"},["fields.deadline.label","سؤال آخر موعد"]]},
+  {t:"الخطوة 5: بيانات التواصل",step:"contact",items:[["fields.name.label","خانة الاسم"],["fields.name.ph","المثال جوه خانة الاسم"],["fields.phone.label","خانة الموبايل"],["fields.phone.ph","المثال جوه خانة الموبايل"],["fields.company.label","خانة الشركة"],["fields.company.ph","المثال جوه خانة الشركة"],["fields.email.label","خانة الإيميل"],["fields.email.ph","المثال جوه خانة الإيميل"],["fields.notes.label","خانة الملاحظات"],["fields.notes.ph","المثال جوه خانة الملاحظات"]]},
+  {t:"رسالة الشكر بعد الإرسال",items:[["done.title","العنوان"],["done.msg","الرسالة",1]]}
+];
+let cfg=null, dirty=false, resetArmed=0;
+const getP=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
+function setP(o,p,v){const ks=p.split(".");let a=o;ks.slice(0,-1).forEach(k=>{if(a[k]==null||typeof a[k]!=="object")a[k]={};a=a[k]});a[ks[ks.length-1]]=v}
+const mk=(tag,props,...kids)=>{const e=document.createElement(tag);if(props)for(const k in props){if(k==="class")e.className=props[k];else if(k==="text")e.textContent=props[k];else if(k in e&&k!=="list")e[k]=props[k];else e.setAttribute(k,props[k]);}kids.forEach(c=>c!=null&&e.append(c));return e;};
+function fld(label,input,help){return mk("label",{class:"fld"},mk("span",{class:"fl",text:label}),input,help?mk("small",{text:help}):null)}
+function txt(path,label,multi){
+  const v=getP(cfg,path)||"";
+  const i=multi?mk("textarea",{rows:3}):mk("input",{type:"text"});
+  i.value=v;i.dataset.p=path;
+  return fld(label,i);
+}
+function listFld(key,label){
+  const i=mk("textarea",{rows:Math.max(3,cfg[key].length)});i.value=cfg[key].join("\n");i.dataset.list=key;
+  return fld(label,i,"كل اختيار في سطر لوحده.");
+}
+function optsToText(o){return o.map(([t,w])=>w?`${t} | ${w}`:t).join("\n")}
+function textToOpts(s){return s.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(.*?)\s*\|\s*(\d+)\s*$/);return m?[m[1].trim(),Math.min(10,Number(m[2]))]:[l,0]})}
+function qCard(q){
+  const c=mk("div",{class:"qcard"});c.dataset.k=q.k||"";c.dataset.two=q.two?1:0;
+  const l=mk("input",{type:"text"});l.value=q.l||"";l.className="q-l";
+  const h=mk("input",{type:"text"});h.value=q.h||"";h.className="q-h";
+  const t=mk("select",{class:"q-t"});TTYPES.forEach(([v,n])=>t.append(mk("option",{value:v,text:n})));t.value=q.t||"radio";
+  const chips=mk("div",{class:"tchips"});
+  cfg.types.forEach(tp=>{const cb=mk("input",{type:"checkbox"});cb.value=tp.v;cb.checked=!!(q.f&&q.f.includes(tp.v));chips.append(mk("label",{class:"tchip"},cb,mk("span",{text:tp.t})))});
+  const o=mk("textarea",{rows:Math.max(3,(q.o||[]).length),class:"q-o"});o.value=optsToText(q.o||[]);
+  const ph=mk("input",{type:"text",class:"q-ph"});ph.value=q.ph||"";
+  const oF=fld("الاختيارات",o,"كل اختيار في سطر. ممكن تكتب بعده | ورقم من 0 لـ 10، والرقم ده بيحسب حجم المشروع اللي بيظهرلك في الطلبات. لو مش فارق معاك سيبه.");
+  const phF=fld("مثال يظهر جوه الخانة (اختياري)",ph);
+  const sync=()=>{const isTxt=t.value==="text"||t.value==="textarea";oF.classList.toggle("hide",isTxt);phF.classList.toggle("hide",!isTxt)};
+  t.addEventListener("change",sync);
+  const bar=mk("div",{class:"qbar"},
+    mk("button",{type:"button",class:"mini","data-a":"up",text:"لفوق"}),
+    mk("button",{type:"button",class:"mini","data-a":"down",text:"لتحت"}),
+    mk("button",{type:"button",class:"mini del","data-a":"del",text:"احذف السؤال"}));
+  c.append(fld("السؤال",l),fld("توضيح صغير تحت السؤال (اختياري)",h),fld("نوع الإجابة",t),
+    fld("يظهر لأنهي نوع مشروع؟",chips,"لو مختارتش ولا واحد، السؤال هيظهر لكل الأنواع."),oF,phF,bar);
+  sync();
+  return c;
+}
+function renderEditor(){
+  const box=$("edSections");box.innerHTML="";
+  SECTIONS.forEach(sec=>{
+    const d=mk("details",{class:"sec"});if(sec.open)d.open=true;
+    d.append(mk("summary",{text:sec.t}));
+    const body=mk("div",{class:"secb"});
+    if(sec.step){body.append(txt(`steps.${sec.step}.title`,"عنوان الخطوة"),txt(`steps.${sec.step}.sub`,"الجملة تحت العنوان",1),txt(`steps.${sec.step}.name`,"اسم الخطوة في شريط التقدم"))}
+    sec.items.forEach(it=>body.append(Array.isArray(it)?txt(it[0],it[1],it[2]):listFld(it.list,it.l)));
+    if(sec.types){
+      cfg.types.forEach((tp,i)=>{
+        const a=mk("input",{type:"text"});a.value=tp.t;a.dataset.p=`types.${i}.t`;
+        const b=mk("input",{type:"text"});b.value=tp.d;b.dataset.p=`types.${i}.d`;
+        body.append(mk("div",{class:"pair"},fld(`كارت ${i+1}: العنوان`,a),fld("الوصف",b)));
+      });
+    }
+    if(sec.details){
+      const list=mk("div",{id:"dq"});cfg.details.forEach(q=>list.append(qCard(q)));
+      body.append(list,mk("button",{type:"button",class:"btn ghost",id:"addQ",text:"+ إضافة سؤال"}));
+    }
+    d.append(body);box.append(d);
+  });
+}
+function readEditor(){
+  const out=JSON.parse(JSON.stringify(cfg));
+  document.querySelectorAll("#edSections [data-p]").forEach(i=>setP(out,i.dataset.p,i.value.trim()));
+  document.querySelectorAll("#edSections [data-list]").forEach(i=>{out[i.dataset.list]=i.value.split("\n").map(x=>x.trim()).filter(Boolean)});
+  out.details=[...document.querySelectorAll("#dq .qcard")].map(c=>{
+    const f=[...c.querySelectorAll(".tchips input:checked")].map(x=>x.value);
+    return {k:c.dataset.k||("q"+Date.now().toString(36)+Math.random().toString(36).slice(2,5)),l:c.querySelector(".q-l").value.trim(),h:c.querySelector(".q-h").value.trim(),t:c.querySelector(".q-t").value,f:f.length?f:null,two:Number(c.dataset.two)||0,o:textToOpts(c.querySelector(".q-o").value),ph:c.querySelector(".q-ph").value.trim()};
+  });
+  return out;
+}
+function problems(out){
+  const p=[];
+  out.details.forEach((q,i)=>{
+    if(!q.l)p.push(`سؤال رقم ${i+1} في خطوة التفاصيل من غير نص.`);
+    else if((q.t==="radio"||q.t==="check")&&!q.o.length)p.push(`سؤال «${q.l}» محتاج اختيار واحد على الأقل.`);
+  });
+  [["status","الوضع الحالي"],["budgets","الميزانية"],["starts","موعد البدء"]].forEach(([k,n])=>{if(!out[k].length)p.push(`اختيارات ${n} فاضية.`)});
+  return p;
+}
+function edMsg(t,cls){const m=$("edMsg");m.className="msg"+(cls?" "+cls:"");m.textContent=t}
+function setDirty(v){dirty=v;$("edState").textContent=v?"فيه تعديلات لسه متحفظتش":"";}
+async function loadEditor(){
+  edMsg("جاري التحميل...");
+  try{
+    const r=await api(`${CFG_TABLE}?id=eq.1&select=data,updated_at,updated_by`);
+    const row=r&&r[0];
+    cfg=window.RC_mergeConfig(row&&row.data);
+    $("edInfo").textContent=row?`آخر حفظ ${ago(row.updated_at)}${row.updated_by?" من "+row.updated_by:""}`:"دي النسخة الأصلية، لسه محدش عدّل.";
+    renderEditor();setDirty(false);edMsg("");
+  }catch(e){
+    if(e.message==="auth"){save(null);show();return}
+    edMsg("مقدرناش نجيب إعدادات الاستمارة. جرّب تاني.","err");
+  }
+}
+async function saveEditor(){
+  const out=readEditor(), p=problems(out);
+  if(p.length){edMsg(p.join(" "),"err");return}
+  const clean=window.RC_mergeConfig(out);
+  const b=$("edSave");b.disabled=true;b.textContent="جاري الحفظ...";
+  try{
+    await api(`${CFG_TABLE}?on_conflict=id`,{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id:1,data:clean,updated_at:new Date().toISOString(),updated_by:emailOf(session.access_token)})});
+    cfg=clean;renderEditor();setDirty(false);
+    $("edInfo").textContent="آخر حفظ دلوقتي";
+    edMsg("اتحفظ، والاستمارة اتحدثت. افتح المعاينة وشوف.","ok");
+  }catch(e){
+    if(e.message==="auth"){save(null);show();return}
+    edMsg("مقدرناش نحفظ. جرّب تاني.","err");
+  }
+  b.disabled=false;b.textContent="حفظ ونشر";
+}
+$("edSections").addEventListener("input",()=>setDirty(true));
+$("edSections").addEventListener("change",()=>setDirty(true));
+$("edSections").addEventListener("click",e=>{
+  if(e.target.id==="addQ"){
+    const c=qCard({l:"",t:"radio",o:[],two:1});$("dq").append(c);c.querySelector(".q-l").focus();setDirty(true);return;
+  }
+  const a=e.target.dataset&&e.target.dataset.a;if(!a)return;
+  const c=e.target.closest(".qcard");
+  if(a==="up"&&c.previousElementSibling)c.parentNode.insertBefore(c,c.previousElementSibling);
+  if(a==="down"&&c.nextElementSibling)c.parentNode.insertBefore(c.nextElementSibling,c);
+  if(a==="del"){
+    if(c.dataset.armed){c.remove()}
+    else{c.dataset.armed=1;e.target.textContent="اضغط تاني للتأكيد";setTimeout(()=>{if(c.isConnected){delete c.dataset.armed;e.target.textContent="احذف السؤال"}},4000);return}
+  }
+  setDirty(true);
+});
+$("edSave").addEventListener("click",saveEditor);
+$("edReset").addEventListener("click",()=>{
+  const b=$("edReset");
+  if(!resetArmed){resetArmed=1;b.textContent="اضغط تاني: هيرجع النسخة الأصلية في الشاشة";setTimeout(()=>{resetArmed=0;b.textContent="رجوع للنسخة الأصلية"},4000);return}
+  resetArmed=0;b.textContent="رجوع للنسخة الأصلية";
+  cfg=window.RC_mergeConfig(null);renderEditor();setDirty(true);
+  edMsg("رجعت النسخة الأصلية في الشاشة بس. دوس «حفظ ونشر» لو عايزها تتطبق.","");
+});
+function tab(name){
+  document.querySelectorAll(".tabs [data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===name));
+  $("leadsTab").classList.toggle("hide",name!=="leads");
+  $("editTab").classList.toggle("hide",name!=="edit");
+  if(name==="edit"&&!cfg)loadEditor();
+}
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b)tab(b.dataset.tab)});
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 
 /* ===== التشغيل ===== */
 function show(){
